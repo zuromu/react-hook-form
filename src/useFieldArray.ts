@@ -405,15 +405,20 @@ export function useFieldArray<
             return;
           }
           const error: FieldError | undefined = get(result.errors, name);
-          const isUntouchedRowError =
-            validationModes.isOnTouch &&
-            !control._formState.isSubmitted &&
-            error &&
-            Object.keys(error).some((key) => !Number.isNaN(+key));
-          if (
-            !isUntouchedRowError &&
-            !deepEqual(get(control._formState.errors, name), error, true)
-          ) {
+          const existingError = get(control._formState.errors, name) as
+            | (FieldError & { root?: FieldError })
+            | undefined;
+          const isNewRowError =
+            !!error &&
+            typeof error === 'object' &&
+            Object.keys(error).some(
+              (key) =>
+                !Number.isNaN(+key) &&
+                isUndefined(
+                  (existingError as Record<string, unknown> | undefined)?.[key],
+                ),
+            );
+          if (!isNewRowError && !deepEqual(existingError, error, true)) {
             if (error) {
               isObject(error) &&
               !Object.keys(error).some((key) => !Number.isNaN(+key))

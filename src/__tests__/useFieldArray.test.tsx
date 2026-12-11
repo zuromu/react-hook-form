@@ -1051,7 +1051,7 @@ describe('useFieldArray', () => {
       );
     });
 
-    it('should update formState.errors when resolver returns row errors after array operations', async () => {
+    it('should update formState.errors for existing rows when resolver returns row errors after array operations', async () => {
       type FormValues = {
         test: { value: string }[];
       };
@@ -1060,6 +1060,7 @@ describe('useFieldArray', () => {
         const {
           register,
           control,
+          trigger,
           formState: { errors },
         } = useForm<FormValues>({
           mode: 'onChange',
@@ -1084,10 +1085,10 @@ describe('useFieldArray', () => {
             return { values: {}, errors: fieldErrors };
           },
           defaultValues: {
-            test: [],
+            test: [{ value: '' }],
           },
         });
-        const { fields, append, remove } = useFieldArray({
+        const { fields, append } = useFieldArray({
           name: 'test',
           control,
         });
@@ -1097,9 +1098,6 @@ describe('useFieldArray', () => {
             {fields.map((item, i) => (
               <div key={item.id}>
                 <input {...register(`test.${i}.value` as const)} />
-                <button type="button" onClick={() => remove(i)}>
-                  remove {i}
-                </button>
                 {errors.test?.[i]?.value && (
                   <span>{errors.test[i]?.value?.message}</span>
                 )}
@@ -1108,27 +1106,35 @@ describe('useFieldArray', () => {
             <button type="button" onClick={() => append({ value: '' })}>
               append
             </button>
+            <button type="button" onClick={() => trigger('test')}>
+              validate
+            </button>
           </form>
         );
       };
 
       render(<App />);
 
-      expect(screen.queryByText(/is required/)).not.toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'validate' }));
+      });
 
-      fireEvent.click(screen.getByRole('button', { name: 'append' }));
+      expect(await screen.findByText('Item 0 is required')).toBeVisible();
 
-      await waitFor(() =>
-        expect(screen.getByText('Item 0 is required')).toBeInTheDocument(),
-      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'append' }));
+      });
 
-      fireEvent.click(screen.getByRole('button', { name: 'remove 0' }));
+      expect(screen.queryByText('Item 1 is required')).not.toBeInTheDocument();
 
-      await waitFor(() =>
-        expect(
-          screen.queryByText('Item 0 is required'),
-        ).not.toBeInTheDocument(),
-      );
+      fireEvent.change(screen.getAllByRole('textbox')[1], {
+        target: { value: 'a' },
+      });
+      fireEvent.change(screen.getAllByRole('textbox')[1], {
+        target: { value: '' },
+      });
+
+      expect(await screen.findByText('Item 1 is required')).toBeVisible();
     });
 
     it('should not publish resolver row errors after append until the field is touched when mode is onTouched', async () => {
@@ -1200,6 +1206,162 @@ describe('useFieldArray', () => {
       fireEvent.blur(screen.getByRole('textbox'));
 
       expect(await screen.findByText('Item 0 is required')).toBeVisible();
+    });
+
+    it('should not publish resolver row errors for an appended untouched row when mode is onChange', async () => {
+      type FormValues = {
+        test: { value: string }[];
+      };
+
+      const App = () => {
+        const {
+          register,
+          control,
+          formState: { errors },
+        } = useForm<FormValues>({
+          mode: 'onChange',
+          resolver: async (data): Promise<ResolverResult<FormValues>> => {
+            const fieldErrors: { test?: any } = {};
+            for (const [index, item] of data.test.entries()) {
+              if (item.value === '') {
+                fieldErrors.test = fieldErrors.test || [];
+                fieldErrors.test[index] = {
+                  value: {
+                    type: 'required',
+                    message: `Item ${index} is required`,
+                  },
+                };
+              }
+            }
+
+            if (Object.keys(fieldErrors).length === 0) {
+              return { values: data, errors: {} };
+            }
+
+            return { values: {}, errors: fieldErrors };
+          },
+          defaultValues: {
+            test: [],
+          },
+        });
+        const { fields, append } = useFieldArray({
+          name: 'test',
+          control,
+        });
+
+        return (
+          <form>
+            {fields.map((item, i) => (
+              <div key={item.id}>
+                <input {...register(`test.${i}.value` as const)} />
+                {errors.test?.[i]?.value && (
+                  <span>{errors.test[i]?.value?.message}</span>
+                )}
+              </div>
+            ))}
+            <button type="button" onClick={() => append({ value: '' })}>
+              append
+            </button>
+          </form>
+        );
+      };
+
+      render(<App />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'append' }));
+      });
+
+      expect(screen.queryByText('Item 0 is required')).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByRole('textbox'), {
+        target: { value: 'a' },
+      });
+      fireEvent.change(screen.getByRole('textbox'), {
+        target: { value: '' },
+      });
+
+      expect(await screen.findByText('Item 0 is required')).toBeVisible();
+    });
+
+    it('should not publish resolver row errors for rows appended after a failed submit', async () => {
+      type FormValues = {
+        test: { value: string }[];
+      };
+
+      const App = () => {
+        const {
+          register,
+          control,
+          handleSubmit,
+          formState: { errors },
+        } = useForm<FormValues>({
+          resolver: async (data): Promise<ResolverResult<FormValues>> => {
+            const fieldErrors: { test?: any } = {};
+            for (const [index, item] of data.test.entries()) {
+              if (item.value === '') {
+                fieldErrors.test = fieldErrors.test || [];
+                fieldErrors.test[index] = {
+                  value: {
+                    type: 'required',
+                    message: `Item ${index} is required`,
+                  },
+                };
+              }
+            }
+
+            if (Object.keys(fieldErrors).length === 0) {
+              return { values: data, errors: {} };
+            }
+
+            return { values: {}, errors: fieldErrors };
+          },
+          defaultValues: {
+            test: [{ value: '' }],
+          },
+        });
+        const { fields, append } = useFieldArray({
+          name: 'test',
+          control,
+        });
+
+        return (
+          <form onSubmit={handleSubmit(() => {})}>
+            {fields.map((item, i) => (
+              <div key={item.id}>
+                <input {...register(`test.${i}.value` as const)} />
+                {errors.test?.[i]?.value && (
+                  <span>{errors.test[i]?.value?.message}</span>
+                )}
+              </div>
+            ))}
+            <button type="button" onClick={() => append({ value: '' })}>
+              append
+            </button>
+            <button type="submit">submit</button>
+          </form>
+        );
+      };
+
+      render(<App />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+      });
+
+      expect(await screen.findByText('Item 0 is required')).toBeVisible();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'append' }));
+      });
+
+      expect(screen.queryByText('Item 1 is required')).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+      });
+
+      expect(await screen.findByText('Item 1 is required')).toBeVisible();
     });
 
     describe('with an async resolver', () => {
