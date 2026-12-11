@@ -1386,6 +1386,59 @@ describe('reset', () => {
     expect(submittedData).toEqual({});
   });
 
+  it('keep dirty values on submit after reset with keepDirtyValues when shouldUnregister is true', async () => {
+    const onSubmit = jest.fn();
+
+    function App() {
+      const { register, reset, handleSubmit } = useForm({
+        defaultValues: { name: 'Ada', email: 'ada@example.com' },
+        shouldUnregister: true,
+      });
+
+      return (
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <input {...register('name')} placeholder="name" />
+          <input {...register('email')} placeholder="email" />
+          <button
+            type="button"
+            onClick={() =>
+              reset(
+                { name: 'Ada (server)', email: 'ada@server.example' },
+                { keepDirtyValues: true },
+              )
+            }
+          >
+            reset
+          </button>
+          <button>submit</button>
+        </form>
+      );
+    }
+
+    render(<App />);
+
+    fireEvent.change(screen.getByPlaceholderText('name'), {
+      target: { value: 'Ada Lovelace' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'reset' }));
+
+    await waitFor(() =>
+      expect(
+        (screen.getByPlaceholderText('email') as HTMLInputElement).value,
+      ).toEqual('ada@server.example'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        { name: 'Ada Lovelace', email: 'ada@server.example' },
+        expect.anything(),
+      ),
+    );
+  });
+
   it('update controlled input correctly with shouldUnregister set to true', () => {
     function App() {
       const { register, reset, control } = useForm({
