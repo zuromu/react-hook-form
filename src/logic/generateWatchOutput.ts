@@ -1,5 +1,6 @@
 import type { DeepPartial, FieldValues, Names } from '../types';
 import get from '../utils/get';
+import has from '../utils/has';
 import isString from '../utils/isString';
 
 export default <T>(
@@ -11,7 +12,7 @@ export default <T>(
 ) => {
   if (isString(names)) {
     isGlobal && _names.watch.add(names);
-    return get(formValues, names, defaultValue);
+    return has(formValues, names) ? get(formValues, names) : defaultValue;
   }
 
   if (Array.isArray(names)) {

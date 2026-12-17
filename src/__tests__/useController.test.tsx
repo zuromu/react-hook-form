@@ -2616,4 +2616,45 @@ describe('useController', () => {
       ),
     );
   });
+
+  it('should not keep the reset value after onChange(undefined) for a field mounted after reset', async () => {
+    type FormValues = { claimable: boolean; period?: string };
+
+    const Period = ({ control }: { control: Control<FormValues> }) => {
+      const { field } = useController({ control, name: 'period' });
+
+      return (
+        <input
+          aria-label="period"
+          value={field.value ?? ''}
+          onChange={(e) =>
+            field.onChange(e.target.value === '' ? undefined : e.target.value)
+          }
+        />
+      );
+    };
+
+    const App = () => {
+      const { control, reset } = useForm<FormValues>({
+        defaultValues: { claimable: false },
+      });
+      const claimable = useWatch({ control, name: 'claimable' });
+
+      useEffect(() => {
+        reset({ claimable: true, period: '30' });
+      }, [reset]);
+
+      return <form>{claimable && <Period control={control} />}</form>;
+    };
+
+    render(<App />);
+
+    const input = await screen.findByLabelText('period');
+
+    expect(input).toHaveValue('30');
+
+    fireEvent.change(input, { target: { value: '' } });
+
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
 });
